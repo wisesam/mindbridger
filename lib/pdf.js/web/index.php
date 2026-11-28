@@ -21,7 +21,9 @@ $end = $_REQUEST['end'] ?? 0; // page
 if(empty($rid) || empty($rfname)) { // illegal access
   session_destroy(); die("<center>Illegal access</center>");
 }
-
+if(empty($_SESSION['app.root']) || empty($_SESSION['app.root2'])) { // illegal access
+  session_destroy(); die("<center>Please access it from the main application!</center>");
+}
 require_once("{$_SESSION['app.root2']}/vwmldbm/dbcon.php");
 require_once("{$_SESSION['app.root']}/app/Libraries/code.php");
 require_once("{$_SESSION['app.root']}/app/Libraries/book.php");
