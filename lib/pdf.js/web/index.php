@@ -13,37 +13,28 @@
 namespace wlibrary;
 session_start(); 
 
-$rid = $_REQUEST['rid'] ?? null; // book rid
-$rfname = $_REQUEST['rf'] ?? null; // rfile
-$start = $_REQUEST['start'] ?? 0; // page
-$end = $_REQUEST['end'] ?? 0; // page
-
-if(empty($rid) || empty($rfname)) { // illegal access
-  session_destroy(); die("<center>Illegal access</center>");
+$rid = filter_input(INPUT_GET, 'rid', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$rfname = $_GET['rf'] ?? null;
+$start = filter_input(INPUT_GET, 'start', FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) ?? 0;
+$end = filter_input(INPUT_GET, 'end', FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) ?? 0;
+if (!$rid || !is_string($rfname) || !preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]{0,254}\z/', $rfname) || $start === false || $end === false) {
+    http_response_code(400); exit;
 }
-if(empty($_SESSION['app.root']) || empty($_SESSION['app.root2'])) { // illegal access
-  session_destroy(); die("<center>Please access it from the main application!</center>");
+if (empty($_SESSION['app.root']) || empty($_SESSION['app.root2']) || empty($_SESSION['lib_inst'])) {
+    http_response_code(403); exit('Please access it from the main application.');
 }
 require_once("{$_SESSION['app.root2']}/vwmldbm/dbcon.php");
 require_once("{$_SESSION['app.root']}/app/Libraries/code.php");
 require_once("{$_SESSION['app.root']}/app/Libraries/book.php");
 
-$RD_ONLY=false; // default: false (protect download/print)
-$GUEST_VIEW=false; // default: false (protect guest access)
-
-if($rid && $rfname) {
-	$book = new book\Book(null,$rid);
-	$perm['R']='N';
-	if($book->rdonly_pdf_yn=='Y') $RD_ONLY=true; 
-	if($book->hide_from_guest_yn != 'Y') $GUEST_VIEW=true; 
-
-	$pdfurl = "{$_SESSION['app.url']}/lib/get_book_file.php?rf=$rfname&rid=$rid&start=$start&end=$end";
-}
-
-if($GUEST_VIEW==false && empty($_SESSION['uid'])) { // illegal access
-  session_destroy(); die("<center>Please log in</center>");
-}
-
+// The viewer is a shell; Laravel authorizes every PDF request.
+// Fail closed for download/print controls until the legacy record is resolved.
+$RD_ONLY = true;
+$book = new book\Book(null, $rid, $_SESSION['lib_inst']);
+if (!empty($book->id)) $RD_ONLY = $book->rdonly_pdf_yn === 'Y';
+$pdfurl = rtrim($_SESSION['app.url'], '/') . '/book/ebook-file?' . http_build_query([
+    'rid' => $rid, 'rf' => $rfname, 'start' => $start, 'end' => $end
+], '', '&', PHP_QUERY_RFC3986);
 
 ?>
 <!DOCTYPE html>
@@ -161,7 +152,7 @@ See https://github.com/adobe-type-tools/cmap-resources
     let end = <?=($end)?>;
     console.log("Start page: " + start + ", End page: " + end);
     PDFViewerApplication.initialBookmark = `page=${start}&range=${start}-${end}`;
-	  PDFViewerApplication.open("<?=$pdfurl?>"); // specify the file
+	  PDFViewerApplication.open(<?=json_encode($pdfurl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)?>); // specify the file
 
   });
   </script>
